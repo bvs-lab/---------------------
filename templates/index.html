@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Ипотечный калькулятор</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body>
+    <div class="background-canvas">
+      <canvas id="bg-canvas"></canvas>
+    </div>
+
+    <div class="page-wrap">
+      <header class="header">
+        <div class="logo-mark">IM</div>
+        <div class="header-text">
+          <h1>Ипотечный калькулятор</h1>
+          <p>Глянцевый расчёт переплаты по кредиту в пару кликов</p>
+        </div>
+      </header>
+
+      <main class="main">
+        <section class="card glass card-form">
+          <h2>Параметры кредита</h2>
+          <form method="post" class="form-grid" autocomplete="off">
+            <div class="field">
+              <label for="principal">Сумма кредита</label>
+              <div class="field-input">
+                <span class="prefix">₽</span>
+                <input
+                  type="text"
+                  id="principal"
+                  name="principal"
+                  required
+                  value="{{ (result.principal|int if result is not none else '') }}"
+                  placeholder="3 000 000"
+                />
+              </div>
+              <small>Основная сумма, которую вы берёте у банка.</small>
+            </div>
+
+            <div class="field">
+              <label for="down_payment">Первоначальный взнос</label>
+              <div class="field-input">
+                <span class="prefix">₽</span>
+                <input
+                  type="text"
+                  id="down_payment"
+                  name="down_payment"
+                  value="{{ (result.down_payment|int if result is not none else '') }}"
+                  placeholder="600 000"
+                />
+              </div>
+              <small>Сумма, которую вы платите сразу. Кредитуется остаток.</small>
+            </div>
+
+            <div class="field">
+              <label for="years">Срок кредита (лет)</label>
+              <div class="field-input">
+                <input
+                  type="text"
+                  id="years"
+                  name="years"
+                  required
+                  value="{{ (result.years|int if result is not none else '') }}"
+                  placeholder="20"
+                />
+                <span class="suffix">лет</span>
+              </div>
+              <small>Обычно 10–30 лет для ипотеки.</small>
+            </div>
+
+            <div class="field field-rate{% if result and result.installment_mode %} hidden{% endif %}">
+              <label for="rate">Ставка, % годовых</label>
+              <div class="field-input">
+                <input
+                  type="text"
+                  id="rate"
+                  name="rate"
+                  value="{{ (result.rate if result else '') }}"
+                  placeholder="12.5"
+                />
+                <span class="suffix">%</span>
+              </div>
+              <small>Номинальная ставка по кредиту.</small>
+            </div>
+
+            <div class="field inline-field">
+              <div class="inline-left">
+                <button type="button" class="btn-secondary" id="toggle-installment">
+                  Рассрочка
+                </button>
+                <input
+                  type="hidden"
+                  id="installment_mode"
+                  name="installment_mode"
+                  value="{{ 1 if result and result.installment_mode else 0 }}"
+                />
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="field">
+              <label>
+                <input
+                  type="checkbox"
+                  id="prepayment_enabled"
+                  name="prepayment_enabled"
+                  {% if result and result.prepayment_enabled %}checked{% endif %}
+                />
+                Учитывать досрочный платёж
+              </label>
+              <small>Будет внесён один дополнительный платёж.</small>
+            </div>
+
+            <div class="prepayment-details{% if not result or not result.prepayment_enabled %} hidden{% endif %}">
+              <div class="field">
+                <label for="prepayment_amount">Сумма досрочного платежа</label>
+                <div class="field-input">
+                  <span class="prefix">₽</span>
+                  <input
+                    type="text"
+                    id="prepayment_amount"
+                    name="prepayment_amount"
+                    value="{{ (result.prepayment_amount|int if result and result.prepayment_amount else '') }}"
+                    placeholder="100 000"
+                  />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="prepayment_month">Месяц внесения</label>
+                <div class="field-input">
+                  <input
+                    type="text"
+                    id="prepayment_month"
+                    name="prepayment_month"
+                    value="{{ (result.prepayment_month if result and result.prepayment_month else '') }}"
+                    placeholder="12"
+                  />
+                  <span class="suffix">мес.</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Как учитывать досрочный платёж</label>
+                <div class="radio-row">
+                  <label>
+                    <input
+                      type="radio"
+                      name="prepayment_mode"
+                      value="term"
+                      {% if not result or result.prepayment_mode == 'term' %}checked{% endif %}
+                    />
+                    Уменьшать срок
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="prepayment_mode"
+                      value="payment"
+                      {% if result and result.prepayment_mode == 'payment' %}checked{% endif %}
+                    />
+                    Уменьшать платёж
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary">
+              Рассчитать переплату
+            </button>
+          </form>
+
+          {% if error %}
+          <div class="alert alert-error">
+            <span>{{ error }}</span>
+          </div>
+          {% endif %}
+        </section>
+
+        <section class="card glass card-result">
+          <h2>Результаты</h2>
+
+          {% if result %}
+          <div class="result-grid">
+            <div class="result-item">
+              <span class="label">Месячный платёж</span>
+              <span class="value">
+                {{ "{:,.2f}".format(result.monthly_payment).replace(",", " ").replace(".00", "") }}
+                <span class="unit">₽/мес</span>
+              </span>
+            </div>
+
+            <div class="result-item">
+              <span class="label">Фактическая сумма займа</span>
+              <span class="value">
+                {{ "{:,.2f}".format(result.loan_amount).replace(",", " ").replace(".00", "") }}
+                <span class="unit">₽</span>
+              </span>
+            </div>
+
+            <div class="result-item">
+              <span class="label">Итоговая сумма кредита (с процентами)</span>
+              <span class="value">
+                {{ "{:,.2f}".format(result.total_payment).replace(",", " ").replace(".00", "") }}
+                <span class="unit">₽</span>
+              </span>
+            </div>
+
+            <div class="result-item result-highlight">
+              <span class="label">Переплата по кредиту</span>
+              <span class="value">
+                {{ "{:,.2f}".format(result.overpayment).replace(",", " ").replace(".00", "") }}
+                <span class="unit">₽</span>
+              </span>
+            </div>
+
+            <div class="result-item">
+              <span class="label">Примерный необходимый доход</span>
+              <span class="value">
+                {{ "{:,.2f}".format(result.required_income).replace(",", " ").replace(".00", "") }}
+                <span class="unit">₽/мес</span>
+              </span>
+            </div>
+
+            <div class="result-item">
+              <span class="label">Срок в месяцах</span>
+              <span class="value">
+                {{ result.months }}
+                <span class="unit">мес.</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="hint">
+            Это примерная оценка на основе аннуитетного платежа. Фактический график
+            может отличаться в зависимости от условий банка.
+          </div>
+          {% else %}
+          <div class="placeholder">
+            Заполните параметры кредита слева и нажмите
+            <span class="accent">«Рассчитать переплату»</span>, чтобы увидеть результаты здесь.
+          </div>
+          {% endif %}
+        </section>
+
+      </main>
+
+      <section class="card glass card-schedule">
+        <h2>График платежей</h2>
+
+        {% if result and result.schedule %}
+        <div class="schedule-top">
+          <div
+            class="schedule-chart"
+            data-schedule='{{ result.schedule | tojson }}'
+          >
+            <canvas id="schedule-canvas"></canvas>
+          </div>
+          <div class="schedule-legend">
+            <div class="legend-item">
+              <span class="legend-swatch principal"></span>
+              <span class="legend-label">
+                Основной долг
+                <span class="legend-value">
+                  {{ "{:,.2f}".format(result.loan_amount).replace(",", " ").replace(".00", "") }} ₽
+                </span>
+              </span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-swatch interest"></span>
+              <span class="legend-label">
+                Проценты
+                <span class="legend-value">
+                  {{ "{:,.2f}".format(result.overpayment).replace(",", " ").replace(".00", "") }} ₽
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="schedule-table-wrap">
+          <table class="schedule-table">
+            <thead>
+              <tr>
+                <th>Месяц</th>
+                <th>Платёж</th>
+                <th>Проценты</th>
+                <th>Основной долг</th>
+                <th>Остаток долга</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in result.schedule %}
+              <tr>
+                <td>{{ row.month }}</td>
+                <td>
+                  {{ "{:,.2f}".format(row.payment).replace(",", " ").replace(".00", "") }} ₽
+                </td>
+                <td>
+                  {{ "{:,.2f}".format(row.interest).replace(",", " ").replace(".00", "") }} ₽
+                </td>
+                <td>
+                  {{ "{:,.2f}".format(row.principal).replace(",", " ").replace(".00", "") }} ₽
+                </td>
+                <td>
+                  {{ "{:,.2f}".format(row.balance).replace(",", " ").replace(".00", "") }} ₽
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <form
+            method="post"
+            action="{{ url_for('export') }}"
+            class="export-form"
+          >
+            <input type="hidden" name="principal" value="{{ result.principal }}" />
+            <input type="hidden" name="down_payment" value="{{ result.down_payment }}" />
+            <input type="hidden" name="years" value="{{ result.years }}" />
+            <input type="hidden" name="rate" value="{{ result.rate }}" />
+            <input
+              type="hidden"
+              name="installment_mode"
+              value="{{ 1 if result.installment_mode else 0 }}"
+            />
+            <input
+              type="hidden"
+              name="prepayment_enabled"
+              value="{{ 'on' if result.prepayment_enabled else '' }}"
+            />
+            <input
+              type="hidden"
+              name="prepayment_amount"
+              value="{{ result.prepayment_amount if result.prepayment_amount else '' }}"
+            />
+            <input
+              type="hidden"
+              name="prepayment_month"
+              value="{{ result.prepayment_month if result.prepayment_month else '' }}"
+            />
+            <input
+              type="hidden"
+              name="prepayment_mode"
+              value="{{ result.prepayment_mode if result.prepayment_mode else 'term' }}"
+            />
+            <button type="submit" class="btn-primary btn-export">
+              Сохранить таблицу в Excel
+            </button>
+          </form>
+        </div>
+        {% else %}
+        <div class="placeholder">
+          После расчёта здесь появится наглядный график и подробная таблица выплат по месяцам.
+        </div>
+        {% endif %}
+      </section>
+
+      <footer class="footer">
+        <span>Сделано на Python + Flask</span>
+        <span class="dot">•</span>
+        <span>Глянцевый интерфейс с анимированным фоном</span>
+      </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+  </body>
+</html>
+
